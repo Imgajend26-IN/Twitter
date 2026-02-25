@@ -1,0 +1,238 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="text-end mb-4">
+        {% if request.user.is_authenticated %}
+            <a href="{% url 'tweet_create' %}" class="btn btn-primary">
+                Create Tweet
+            </a>
+        {% else %}
+            <button onclick="showCreatePopup()" class="btn btn-primary">
+                Create Tweet
+            </button>
+        {% endif %}
+    </div>
+
+    {% for tweet in tweets %}
+    <div class="card mb-3 shadow-sm">
+        <div class="card-body">
+
+            <!-- USERNAME CLICKABLE -->
+            <h5>
+                <a href="{% url 'profile' tweet.user.username %}" 
+                   class="text-decoration-none text-dark fw-bold">
+                    @{{ tweet.user.username }}
+                </a>
+            </h5>
+
+            <p>{{ tweet.text }}</p>
+
+            {% if tweet.image %}
+                <img src="{{ tweet.image.url }}" class="img-fluid rounded mb-2">
+            {% endif %}
+
+            <!-- LIKE + COMMENT COUNT -->
+            <div class="mb-2">
+                ❤️ <span id="like-count-{{ tweet.id }}">
+                    {{ tweet.likes.count }}
+                </span> |
+                💬 {{ tweet.comments.count }}
+            </div>
+
+            <div class="d-flex gap-2 mb-2 flex-wrap">
+
+                <!-- LIKE BUTTON -->
+                {% if request.user.is_authenticated %}
+                    <button type="button"
+                            class="btn btn-sm like-btn
+                            {% if request.user in tweet.likes.all %}
+                                btn-danger
+                            {% else %}
+                                btn-outline-danger
+                            {% endif %}"
+                            data-id="{{ tweet.id }}">
+                        ❤️ Like
+                    </button>
+                {% else %}
+                    <button onclick="showLikePopup()" 
+                            class="btn btn-outline-danger btn-sm">
+                        ❤️ Like
+                    </button>
+                {% endif %}
+
+                <!-- OWNER OPTIONS -->
+                {% if request.user == tweet.user %}
+                    <a href="{% url 'tweet_edit' tweet.id %}" 
+                       class="btn btn-warning btn-sm">
+                        ✏ Edit
+                    </a>
+
+                    <form method="POST" action="{% url 'tweet_delete' tweet.id %}">
+                        {% csrf_token %}
+                        <button class="btn btn-danger btn-sm">
+                            🗑 Delete
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+
+            <!-- COMMENTS -->
+            {% if request.user.is_authenticated %}
+                <form method="POST" 
+                      action="{% url 'add_comment' tweet.id %}" 
+                      class="mb-2">
+                    {% csrf_token %}
+
+                    <div class="d-flex gap-2">
+                        <input type="text" 
+                               name="comment"
+                               id="comment-input-{{ tweet.id }}"
+                               class="form-control form-control-sm"
+                               placeholder="Write comment..." required>
+
+                        <button type="button"
+                                class="btn btn-light emoji-btn"
+                                data-id="{{ tweet.id }}">
+                            😊
+                        </button>
+
+                        <button type="submit" 
+                                class="btn btn-outline-primary btn-sm">
+                            💬 Post
+                        </button>
+                    </div>
+
+                    <!-- EMOJI BOX -->
+                    <div class="emoji-box mt-2" 
+                         id="emoji-box-{{ tweet.id }}" 
+                         style="display:none;">
+
+                        <span>😀</span><span>😃</span><span>😄</span>
+                        <span>😁</span><span>😆</span><span>😅</span>
+                        <span>😂</span><span>🤣</span><span>😊</span>
+                        <span>😍</span><span>😎</span><span>🤔</span>
+                        <span>😢</span><span>😡</span><span>👍</span>
+                        <span>👎</span><span>🙌</span><span>👏</span>
+                        <span>❤️</span><span>🔥</span>
+                    </div>
+                </form>
+            {% endif %}
+
+            <!-- SHOW COMMENTS -->
+            {% for comment in tweet.comments.all %}
+                <div class="border rounded p-2 mb-1">
+                    <b>
+                        <a href="{% url 'profile' comment.user.username %}"
+                           class="text-decoration-none text-dark">
+                           @{{ comment.user.username }}
+                        </a>
+                    </b> :
+                    {{ comment.text }}
+                </div>
+            {% empty %}
+                <small>No comments yet.</small>
+            {% endfor %}
+
+        </div>
+    </div>
+    {% empty %}
+        <p>No tweets available.</p>
+    {% endfor %}
+</div>
+
+<!-- EMOJI STYLE -->
+<style>
+.emoji-box {
+    background: white;
+    border: 1px solid #ddd;
+    padding: 10px;
+    border-radius: 12px;
+    font-size: 22px;
+    max-width: 280px;
+}
+.emoji-box span {
+    cursor: pointer;
+    margin: 5px;
+    display: inline-block;
+    transition: transform 0.2s ease;
+}
+.emoji-box span:hover {
+    transform: scale(1.3);
+}
+</style>
+
+<!-- SCRIPT -->
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+    // LIKE SYSTEM
+    document.querySelectorAll('.like-btn').forEach(button => {
+        button.addEventListener('click', function(){
+
+            const tweetId = this.getAttribute('data-id');
+
+            fetch(`/like/${tweetId}/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken'),
+                    'Content-Type': 'application/json'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+
+                document.getElementById("like-count-" + tweetId)
+                        .innerText = data.total_likes;
+
+                if(data.liked){
+                    button.classList.remove("btn-outline-danger");
+                    button.classList.add("btn-danger");
+                } else {
+                    button.classList.remove("btn-danger");
+                    button.classList.add("btn-outline-danger");
+                }
+            });
+        });
+    });
+
+    // EMOJI SYSTEM
+    document.querySelectorAll('.emoji-btn').forEach(button => {
+        button.addEventListener('click', function(){
+            const tweetId = this.getAttribute('data-id');
+            const box = document.getElementById('emoji-box-' + tweetId);
+            box.style.display = box.style.display === "block" ? "none" : "block";
+        });
+    });
+
+    document.querySelectorAll('.emoji-box span').forEach(emoji => {
+        emoji.addEventListener('click', function(){
+            const box = this.closest('.emoji-box');
+            const tweetId = box.id.split('-')[2];
+            const input = document.getElementById('comment-input-' + tweetId);
+            input.value += this.innerText;
+            box.style.display = "none";
+        });
+    });
+
+});
+
+// CSRF
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+
+{% endblock %}
